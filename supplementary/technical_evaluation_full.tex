@@ -1,0 +1,101 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\title{Supplementary material: full technical evaluation of FAVOLA}
+\author{Anonymous submission}
+\date{}
+\begin{document}
+\maketitle
+\noindent This document reports the complete technical evaluation of FAVOLA as a data-capture tool, of which the paper includes a condensed version.
+
+\section*{Technical Evaluation of FAVOLA (full version)}
+
+
+We report a technical evaluation of \textbf{FAVOLA as a data-capture tool} (its record/session/analysis pipeline, gaze acquisition, and participant/session bookkeeping), derived from the logs and derived datasets produced during the field study. This evaluation is based on the aggregated per-recording metrics the pipeline itself computed (96 recordings) and on data-quality notes logged by the research team while cleaning the dataset. Raw per-sample gaze traces were not retained beyond the aggregated metrics; the analysis below therefore characterizes the pipeline's behavior at the level of per-recording summaries (sampling rate, duration, AOI coverage) rather than raw signal quality.
+
+\subsection*{Data Yield}
+Fifty-six participant codes were opened during the study; one child never attended and yielded no data. Of the 55 children who attended, 7 (12.7\%) had to be excluded from the paired analysis due to gaze-capture or administration anomalies, leaving \textbf{48 children (87.3\% of attendees; 85.7\% of all enrolled codes)} with a fully clean, paired text+images gaze and test dataset. This is a solid completion rate for an in-field, single-session protocol with 6--11-year-olds; critically, every point of data loss traces back to a specific tool-level gap (see the Gaze Acquisition Fidelity and Identity subsections below), not to child non-compliance.
+
+\subsection*{Recording and Session Capture}
+An early recordings manifest required manual reconstruction: rehearsal and debug sessions (placeholder IDs such as \texttt{test}, \texttt{testaudio}, \texttt{PROVA}, and three staff names) were mixed into the same gaze-data directory as production sessions, with no folder-, prefix-, or flag-based separation between the two; filtering had to be performed after the fact via filename string-matching. By contrast, the \textit{record} module's output was solid throughout: 20 story recordings (10 stimuli $\times$ 2 caption modes), each with a paired video and tracking file, were all present and usable for building transcripts and word/face bounding boxes, with no reported gaps. The problems identified in this evaluation are concentrated in the \textit{session}/gaze side of the pipeline, not in stimulus capture.
+
+\subsection*{Gaze Acquisition Fidelity}
+
+Table~1 summarizes per-recording sampling metrics computed directly from the pipeline's aggregated AOI scores ($n=96$ recordings).
+
+\begin{table}[h]
+  \centering
+  \caption{Per-recording gaze sampling metrics ($n=96$).}
+  
+  \begin{tabular}{lcccc}
+    \hline
+    Metric & Min & Median & Mean & Max \\
+    \hline
+    Sampling rate (Hz) & 0.0 & 9.9 & 8.97 & 10.1 \\
+    Duration (s) & 8.7 & 75.0 & 86.9 & 167.3 \\
+    Samples per recording & 1 & --- & 804 & 1674 \\
+    \hline
+  \end{tabular}
+\end{table}
+
+The session module targets a 100~ms sampling interval (10~Hz). However, the pipeline flags a recording as low-quality when its sampling rate falls below 5~Hz or its duration is under 40~s, and by this criterion 9/96 recordings (9.4\%) are marked low-quality, leaving 87/96 (90.6\%) usable. One recording contains a single sample across a 67-second session, effectively a silent tracking/connection failure that produced no operator-facing signal at the time of capture. Two further recordings terminate abnormally early despite otherwise normal sampling rates (2.0~Hz/8.9~s and 10.1~Hz/8.7~s): a full-rate 8-second recording is metadata-indistinguishable from a clean, complete one, so premature terminations (e.g., a child leaving the seat, a lost browser focus, an early manual stop) cannot be automatically identified. The maximum duration (167.3~s) is more than double the median, consistent with a probable video restart mid-recording that silently extended the same tracking file, since the session module has no guard against re-triggered playback. Finally, 13/96 recordings (13.5\%) show more than 50\% of gaze samples falling outside any defined Area of Interest; one cluster of 12 such recordings nonetheless scores at the group average on the comprehension test, consistent with calibration drift rather than disengagement; that is, the gaze-to-screen mapping can silently degrade for a subset of sessions with no runtime feedback loop, detectable only through post-hoc analysis.
+
+Taken together, gaze capture in FAVOLA is accurate when conditions are favorable (median 9.9~Hz, tightly clustered around the 10~Hz target), but the pipeline currently provides no runtime self-diagnostics: low sample counts, early termination, restarted video, and calibration drift are all indistinguishable from ordinary recordings until sampling rate, duration, and off-AOI share are computed after the fact.
+
+\subsection*{Identity and Session-Bookkeeping Integrity}
+
+This was the largest cluster of issues identified, and all instances share a common root cause: the participant-ID field accepts free text with no roster validation, and the filename is the only link between a gaze recording, its associated video/story, and its paper test sheet.
+
+\begin{itemize}
+  \item \textbf{Silent duplication.} An identical gaze recording (bit-for-bit identical samples) was found saved under two different participant IDs on two separate occasions. Both cases originated from manual field re-saves intended to correct a misattributed ID, without removal of the original file, leaving both a correct and an incorrect copy in the data directory with equal apparent validity. Detection required a dedicated hash/sample-comparison script written after data collection.
+  \item \textbf{Un-sanitized identifier propagation.} One participant ID was stored with a stray character (a backtick) that the tool accepted and persisted verbatim into both the recording's JSON payload and its filename, requiring manual patching to correct.
+  \item \textbf{Cross-system identity fork.} One child was logged under one code on the gaze-capture station and under a different code on the paper test/demographics sheet, producing two independent, unlinked identifiers for the same participant. The correspondence was reconstructed only circumstantially, by matching recording timestamps and complementary modality coverage between the two data streams. The system performs no cross-check of a typed ID against a roster or against the other data stream at capture time.
+  \item \textbf{Orphaned test administration.} One session has a completed paper test with no matching gaze recording at all; the log side cannot distinguish between "never captured," "capture failed silently," and "upload failed silently." A local-download fallback exists for the video/tracking files, but no equivalent confirmation or retry is surfaced specifically for the gaze stream.
+  \item \textbf{Non-authoritative station/order metadata.} Twelve of 55 children changed physical workstation between their two stories, and one child's ID prefix was inconsistent with her true chronological order. Administration order therefore had to be reconstructed from recording timestamps rather than from the station field or ID prefix in every case where these fields were used as condition labels.
+\end{itemize}
+
+None of these issues were individually catastrophic, and the team ultimately reconstructed a clean 48-participant cohort; however, three independent identity-integrity incidents plus one cross-system identity fork across approximately 56 sessions represent a non-trivial defect rate for a field tool whose only identity anchor is an operator-typed text field.
+
+
+\subsection*{Analysis Engine: A Robustness Strength}
+The Area-of-Interest (AOI) analysis engine was the one component that held up consistently well under stress-testing. Re-running the full AOI pipeline with unpadded bounding boxes (no per-category scaling) left the headline attentional-shift effect largely unchanged (caption-time shift +16.3 vs.\ +15.9 percentage points; face-time $-9.5$ vs.\ $-12.1$ percentage points). Padding-window sensitivity checks for the point-in-time question analysis reproduced identical conclusions across window widths, and excluding versus including the low-quality recordings identified in the Gaze Acquisition Fidelity subsection did not change the aggregate AOI results. In other words, once a recording clears a basic quality bar, the downstream geometry/AOI computation, including the word/image~$>$~face-part~$>$~whole-face~$>$~caption-band hit-testing priority, is trustworthy and robust to reasonable parameter choices. The fragility identified in this evaluation lies upstream, in acquisition and bookkeeping, not in the analysis logic.
+
+\subsection*{Summary}
+Table~2 summarizes the evaluation by pipeline layer.
+
+\begin{table}[h]
+  \centering
+  \caption{Technical evaluation summary by FAVOLA pipeline layer.}
+  
+  \begin{tabular}{p{0.24\textwidth} p{0.7\textwidth}}
+    \hline
+    Layer & Verdict \\
+    \hline
+    Speech/word/face capture (record module) & Reliable: no gaps reported across 20 stimulus recordings \\
+    Gaze sampling loop (session module) & Accurate at the median ($\sim$9.9~Hz, close to the 10~Hz target), but no runtime quality signal: 9/96 recordings silently degraded (near-zero rate, early cutoff, or a probable double-length restart) \\
+    Calibration & Available on demand but not self-monitoring: $\sim$13\% of recordings show likely drift, caught only through offline off-AOI inspection \\
+    Participant/session identity & Weakest layer: free-text IDs with no roster check produced two silent duplications, one corrupted ID string, and one cross-system identity fork across $\sim$56 sessions \\
+    Station/order metadata & Not authoritative: must be reconstructed from timestamps in every use \\
+    ASR/caption content & Adequate for live subtitling, but at least one transcription error reached tested content with no upstream QA gate \\
+    AOI/analysis engine & Robust: conclusions stable across parameter and inclusion-threshold sensitivity checks \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\subsection*{Recommendations}
+Based on the gaps identified above, we outline concrete improvements for future deployments of FAVOLA:
+
+\begin{enumerate}
+  \item \textbf{Surface sampling rate, duration, and off-AOI share live}, rather than only post-hoc: an on-screen indicator during session recording (e.g., current Hz, suspected calibration drift) would have caught the near-empty and prematurely terminated recordings, as well as likely-miscalibrated sessions, before the child left her seat.
+  \item \textbf{Validate participant IDs against a roster}, or at minimum warn on collision or near-duplicate entry, instead of accepting arbitrary free text; this would have prevented the corrupted ID string and made the cross-system identity fork detectable at entry time rather than reconstructed after the fact.
+  \item \textbf{Guard against duplicate saves under a corrected ID}: when a session is manually re-saved to fix an attribution error, the pipeline should overwrite or explicitly supersede the original file rather than leaving two equally valid-looking copies.
+  \item \textbf{Separate rehearsal/debug sessions from production data} at the folder or naming level, removing the need for post-hoc string-matching of known placeholder identifiers.
+  \item \textbf{Add explicit save/upload confirmation for the gaze track}, mirroring the existing local-download fallback for video/tracking files, so that a lost session is surfaced as an error at capture time rather than discovered as a mismatch weeks later.
+  \item \textbf{Guard against silently extended recordings}: durations that substantially exceed the known stimulus length (e.g., from a replayed or restarted video) should raise a flag rather than being folded into the tracking file unnoticed.
+\end{enumerate}
+
+
+\end{document}

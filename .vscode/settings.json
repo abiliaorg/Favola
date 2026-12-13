@@ -1,0 +1,10 @@
+{
+  // LaTeX Workshop: ricompila il PDF a ogni salvataggio del .tex
+  "latex-workshop.latex.autoBuild.run": "onSave",
+  "latex-workshop.latex.recipe.default": "latexmk",
+  "latex-workshop.latex.outDir": "%DIR%",
+  "latex-workshop.latex.autoClean.run": "never",
+  // il PDF si apre in una scheda di VS Code e si aggiorna da solo
+  "latex-workshop.view.pdf.viewer": "tab",
+  "latex-workshop.view.pdf.internal.synctex.keybinding": "double-click"
+}
